@@ -4,7 +4,7 @@
 
 /* ===== js/00-00-prelude.js ===== */
 import * as githubData from './shared/github-data.js';
-import { INDUSTRIAL_FIXTURE_STYLES, normalizeIndustrialDetails, industrialDepthEnvelope, addIndustrialDetailsToZip } from './building-generator/data/industrial-details.js?v=hm-assets-20260814-01';
+import { INDUSTRIAL_FIXTURE_STYLES, INDUSTRIAL_PRINTED_STYLES, INDUSTRIAL_ACCESSORIES, normalizeIndustrialDetails, industrialDepthEnvelope, addIndustrialDetailsToZip } from './building-generator/data/industrial-details.js?v=hm-assets-20260814-01';
 import { createHakoMachiLogger } from './shared/hakomachi-diagnostics.js';
 
 const logger = createHakoMachiLogger('Building Generator');
@@ -2865,6 +2865,12 @@ const STYLE_I18N_JA = {
     sign_vertical_banner: { label:'縦看板' },
     lantern_chochin: { label:'提灯' },
     sign_kanban: { label:'看板' },
+    industrial_concrete_plinth: { label:'コンクリート基礎立上り' },
+    industrial_shutter_guide: { label:'シャッターガイドレール' },
+    industrial_shutter_lintel: { label:'シャッターボックス' },
+    industrial_closed_shutter: { label:'閉鎖シャッター' },
+    industrial_pipe_guard: { label:'配管保護板' },
+    industrial_door_threshold: { label:'鋼製敷居' },
     louver_bank_industrial: { label:'ルーバーバンク' },
     large_vent_grille: { label:'大型換気グリル' },
     pipe_penetration_ring: { label:'配管貫通リング' },
@@ -5443,6 +5449,8 @@ const PRINTED_STYLES = {
 /* Build the inline SVG body for a printed item at the given dimensions.
  * Used by the toolbox card, editor canvas, and printed-sheet output so all
  * three show the same artwork. */
+Object.assign(PRINTED_STYLES, INDUSTRIAL_PRINTED_STYLES);
+
 function buildPrintedSvgBody(style, w, h) {
   if (!style || !style.designSvg) {
     return `<rect x="0" y="0" width="${w}" height="${h}" fill="#ddd" stroke="#888" stroke-width="0.1"/>`;
@@ -23077,6 +23085,12 @@ function writeTrussFormSettings() {
 
 /* Read the form into CONFIG */
 function readForm() {
+  if (document.getElementById('industrialDetailsEnabled')) {
+    CONFIG.industrialDetails = normalizeIndustrialDetails({enabled: document.getElementById('industrialDetailsEnabled').checked,
+      gutters: document.getElementById('industrialGutters').checked,
+      maxDepthMm: document.getElementById('industrialDepthLimit').value,
+      counts: Object.fromEntries(Object.keys(INDUSTRIAL_ACCESSORIES).map(k=>[k,document.getElementById('industrialCount_'+k)?.value||0]))});
+  }
   CONFIG.buildingType = val('buildingType');
   CONFIG.width = num('width');
   CONFIG.depth = num('depth');
@@ -23256,6 +23270,14 @@ function pruneOpeningsBeyondWall(cfg) {
 
 /* Write CONFIG to the form */
 function writeForm() {
+  const industrial = normalizeIndustrialDetails(CONFIG.industrialDetails);
+  if (document.getElementById('industrialDetailsEnabled')) {
+    document.getElementById('industrialDetailsEnabled').checked = industrial.enabled;
+    document.getElementById('industrialGutters').checked = industrial.gutters;
+    set('industrialDepthLimit', industrial.maxDepthMm);
+    for (const [key,qty] of Object.entries(industrial.counts)) set('industrialCount_'+key,qty);
+    if (industrial.enabled) document.getElementById('industrialDetailsPanel').open = true;
+  }
   set('buildingType', CONFIG.buildingType);
   set('width', CONFIG.width);
   set('depth', CONFIG.depth);
@@ -27481,6 +27503,8 @@ function regenerate() {
     warnings += `<div class="warn">${msg}</div>`;
   }
   const industrialLimit = industrialDepthEnvelope(CONFIG);
+  const industrialStatus = document.getElementById('industrialDepthStatus');
+  if (industrialStatus) industrialStatus.textContent = industrialLimit?.unsupported ? 'Depth check unavailable for this shape.' : industrialLimit ? `Estimated installed depth: ${industrialLimit.estimated.toFixed(2)} / ${industrialLimit.limit.toFixed(2)} mm` : '';
   if (industrialLimit?.unsupported) warnings += '<div class="warn">Industrial depth check supports only simple rectangular gabled buildings with known fixtures.</div>';
   else if (industrialLimit && !industrialLimit.ok) warnings += `<div class="warn">Industrial detail depth ${industrialLimit.estimated.toFixed(2)} mm exceeds ${industrialLimit.limit} mm.</div>`;
   document.getElementById('warnings').innerHTML = warnings;
@@ -40609,6 +40633,7 @@ const HakoMachiRuntimeGlobals = {
   DOOR_STYLES: typeof DOOR_STYLES !== 'undefined' ? DOOR_STYLES : undefined,
   FIXTURE_STYLES: typeof FIXTURE_STYLES !== 'undefined' ? FIXTURE_STYLES : undefined,
   PRINTED_ITEMS: typeof PRINTED_ITEMS !== 'undefined' ? PRINTED_ITEMS : undefined,
+  PRINTED_STYLES,
   ROOFTOP_EQUIPMENT: typeof ROOFTOP_EQUIPMENT !== 'undefined' ? ROOFTOP_EQUIPMENT : undefined,
   STORAGE_KEY: typeof STORAGE_KEY !== 'undefined' ? STORAGE_KEY : undefined,
   init: typeof init !== 'undefined' ? init : undefined,

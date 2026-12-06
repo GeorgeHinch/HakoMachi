@@ -48,6 +48,33 @@ export const INDUSTRIAL_FIXTURE_STYLES = {
   }
 };
 
+export const INDUSTRIAL_PRINTED_STYLES = {
+  jr_freight_maintenance_sign:{
+    label:'JR Freight maintenance sign',description:'Japanese railway stores identification. Print at actual size and glue to wall.',
+    width:27,height:7,
+    designSvg:(w,h)=>'<rect width="'+w+'" height="'+h+'" fill="#f4f3eb" stroke="#7e898b" stroke-width=".1"/>'+
+      '<rect x="0" y="0" width="'+w+'" height="'+(h*.16)+'" fill="#295d7b"/>'+
+      '<text x="'+(w*.08)+'" y="'+(h*.50)+'" font-family="Yu Gothic,Meiryo,sans-serif" font-size="'+(h*.28)+'" font-weight="bold" fill="#295d7b">JR貨物</text>'+
+      '<text x="'+(w*.08)+'" y="'+(h*.83)+'" font-family="Yu Gothic,Meiryo,sans-serif" font-size="'+(h*.22)+'" fill="#282c2e">保線・資材倉庫</text>'
+  }
+};
+const safetySign=(w,h)=>'<rect width="'+w+'" height="'+h+'" fill="#faf9f2" stroke="#2f6244" stroke-width=".12"/>'+
+  '<path d="M '+(w*.44)+' '+(h*.08)+' h '+(w*.12)+' v '+(h*.08)+' h '+(w*.16)+' v '+(h*.06)+' h -'+(w*.16)+' v '+(h*.08)+' h -'+(w*.12)+' v -'+(h*.08)+' h -'+(w*.16)+' v -'+(h*.06)+' h '+(w*.16)+' Z" fill="#178649"/>'+
+  ['安','全','第','一'].map((c,i)=>'<text x="'+(w/2)+'" y="'+(h*(.40+i*.16))+'" text-anchor="middle" font-family="Yu Gothic,Meiryo,sans-serif" font-size="'+(h*.145)+'" font-weight="bold" fill="#244e38">'+c+'</text>').join('');
+export function industrialSignSheet(cfg) {
+  const signs=[];
+  for(const face of ['front','back','east','west'])for(const op of cfg.wallFeatures?.[face]||[]){
+    if(op.type!=='printed_item')continue;
+    const fn=INDUSTRIAL_PRINTED_STYLES[op.style]?.designSvg||(op.style==='safety_first_vertical'?safetySign:null);
+    const w=Number(op.w),h=Number(op.h);if(fn&&w>0&&h>0&&w<=100&&h<=100)signs.push({w,h,fn});
+  }
+  if(!signs.length)return null;
+  // Actual size; separate from laser sheets. Each sign has 2 mm trimming space.
+  const W=Math.max(50,...signs.map(s=>s.w+4)),H=4+signs.reduce((n,s)=>n+s.h+2,0);
+  let y=2,body='';for(const s of signs){body+='<g transform="translate(2 '+y+')">'+s.fn(s.w,s.h)+'</g>';y+=s.h+2;}
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'mm" height="'+H+'mm" viewBox="0 0 '+W+' '+H+'">'+body+'</svg>';
+}
+
 export const INDUSTRIAL_ACCESSORIES = Object.freeze({
   workbench:{label:'Steel workshop bench',size:[12,4.5,7.3],count:1},
   tool_cabinet:{label:'Drawer tool cabinet',size:[4.5,3.2,6],count:1},
@@ -107,7 +134,7 @@ export function industrialDepthEnvelope(cfg) {
         const proud=(style.pieces||[]).reduce((a,p)=>a+(p.material==='core'?num(cfg.coreThickness,1.5):t),0);
         perFace[face]=Math.max(perFace[face],t+proud);
       } else if(f.type==='awning'||f.type==='balcony') return {unsupported:true,limit:o.maxDepthMm};
-      else if(f.type==='printed') perFace[face]=Math.max(perFace[face],t+.2);
+      else if(f.type==='printed_item') perFace[face]=Math.max(perFace[face],t+.2);
       else if(f.type==='bay'||f.type==='door'||f.type==='window') perFace[face]=Math.max(perFace[face],3*t);
     }
     if(gutter?.ridge==='ew') perFace[face]=Math.max(perFace[face],roof+gutter.channelWidth+.13);
@@ -123,7 +150,7 @@ export function industrialDepthEnvelope(cfg) {
  * box is fused: shared/internal faces are never emitted. Avoids nonmanifold
  * overlapping cuboids in the printable parts. */
 export function meshUnion(boxes) {
-  const b=boxes.filter(b=>b.length===6&&b.every(Number.isFinite)&&b[0]<b[3]&&b[1]<b[4]&&b[2]<b[5]);
+  const b=boxes.filter(b=>b.length===6&&b.every(Number.isFinite)).map(b=>b.map(v=>Math.round(v*10000)/10000)).filter(b=>b[0]<b[3]&&b[1]<b[4]&&b[2]<b[5]);
   if(!b.length) return [];
   const axes=[0,1,2].map(k=>[...new Set(b.flatMap(v=>[v[k],v[k+3]]))].sort((a,b)=>a-b));
   const [xs,ys,zs]=axes, [nx,ny,nz]=axes.map(a=>a.length-1);
@@ -245,6 +272,7 @@ export function addIndustrialDetailsToZip(zip,cfg) {
   if(limit&&!limit.unsupported&&!limit.ok)throw new Error('Industrial detail depth '+limit.estimated.toFixed(2)+' mm exceeds '+limit.limit+' mm.');
   if(limit?.unsupported)throw new Error('Depth constraint is only supported for simple rectangular gabled buildings with known wall fixtures.');
   for(const p of parts)zip.file('industrial_resin/'+p.name+'_print_'+p.count+'.stl',binaryStl(p.boxes));
+  const signSheet=industrialSignSheet(cfg); if(signSheet)zip.file('industrial_printed/JR_and_safety_signs.svg',signSheet);
   const lines=['Industrial detail kit — dimensions in mm, 1:150','Print quantities are in filenames; each STL contains ONE part.',
     'Resin parts are independent of laser-cut material sheets. Wash, cure, test-fit and paint before gluing.',
     'Place loose exterior accessories within the installation envelope; do not put them between fence and running track.',
@@ -252,6 +280,7 @@ export function addIndustrialDetailsToZip(zip,cfg) {
     'Glue plinth strips between openings, then fit guides beside the shutter and hood directly above it.',
     'For the open bay, keep workbench and tool drawers behind the opening and rack against the rear wall.',
     'Use the flat backs of downpipes against the wall; fit upper elbow to the eaves, trim lower outlet as required.',
+    'Print the signage SVG at 100%, never laser it. Fit the AC condenser and distribution cabinet on a side wall, not front or rear. Keep bollard base behind the gutter projection.',
     'Avoid heavy supports on visible thin ribs; gutters should be printed angled to drain resin.'];
   if(g)lines.push('Gutters: '+g.segments+' sections per eave at '+g.length.toFixed(2)+' mm each; butt-join, cap at each end. Four downpipes, one at each eave end. Roof ridge '+g.ridge+'.');
   if(limit&&!limit.unsupported)lines.push('Estimated installed envelope: '+limit.estimated.toFixed(2)+' mm, limit '+limit.limit+' mm. Loose accessories and actual assembly fit still require checking.');

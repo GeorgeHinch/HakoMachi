@@ -26,6 +26,16 @@ export const INDUSTRIAL_FIXTURE_STYLES = {
       return marks;
     }}]
   },
+  industrial_closed_shutter: {
+    label:'Closed surface roller shutter',description:'A closed metal shutter facade over a solid wall; use where a second working bay is not needed.',
+    width:24,height:20,depthTier:'medium',toolboxSection:'industrial_fixtures',
+    pieces:[layer('#667073'),{...layer('#a9b0b0'),featureGenerator:(w,h)=>{
+      const a=[line(.3,0,.3,h),line(w-.3,0,w-.3,h)];
+      for(let y=.7;y<h-.2;y+=.7)a.push(line(.3,y,w-.3,y));
+      if(h>4)a.push({type:'panel',x1:w*.44,y1:h-1.5,x2:w*.56,y2:h-.8});
+      return a;
+    }}]
+  },
   industrial_pipe_guard: {
     label:'Pipe protection plate',description:'Layered steel channel guard over the base of a wall-mounted drain or conduit.',
     width:2,height:5,depthTier:'medium',toolboxSection:'industrial_fixtures',
@@ -80,10 +90,13 @@ export function industrialDrainage(cfg) {
 export function industrialDepthEnvelope(cfg) {
   const o=normalizeIndustrialDetails(cfg?.industrialDetails);
   if(!o.enabled||!o.maxDepthMm) return null;
-  if(cfg.roofStyle!=='gabled'||(cfg.wings||[]).length||cfg.groundFloorOffsetEnabled||
+  if(cfg.roofStyle!=='gabled'||(cfg.wings||[]).length||cfg.groundFloorOffsetEnabled||cfg.rooftopMechRoom||
+     (cfg.rooftopItems||[]).length||Object.values(cfg.rooftopEquipment||{}).some(v=>num(v)>0)||
+     cfg.rooftopShield?.enabled||(cfg.billboards||[]).length||(cfg.awnings||[]).length||
      (cfg.wallExposureZones||[]).length||(cfg.layoutCuts||[]).length) return {unsupported:true,limit:o.maxDepthMm};
   const d=num(cfg.depth),t=Math.max(0,num(cfg.claddingThickness,.28)),oh=Math.max(0,num(cfg.roofOverhangFB));
-  const roof=oh+2*t;
+  const slope=Math.atan2(Math.max(0,num(cfg.roofPitch)),Math.max(.01,(cfg.roofRidgeDirection==='ns'?num(cfg.width):d)/2));
+  const roof=oh+2*t+Math.abs(Math.sin(slope))*(num(cfg.coreThickness,1.5)+t);
   const gutter=industrialDrainage(cfg);
   const perFace={front:roof,back:roof};
   for(const face of ['front','back']) {
@@ -94,6 +107,7 @@ export function industrialDepthEnvelope(cfg) {
         const proud=(style.pieces||[]).reduce((a,p)=>a+(p.material==='core'?num(cfg.coreThickness,1.5):t),0);
         perFace[face]=Math.max(perFace[face],t+proud);
       } else if(f.type==='awning'||f.type==='balcony') return {unsupported:true,limit:o.maxDepthMm};
+      else if(f.type==='printed') perFace[face]=Math.max(perFace[face],t+.2);
       else if(f.type==='bay'||f.type==='door'||f.type==='window') perFace[face]=Math.max(perFace[face],3*t);
     }
     if(gutter?.ridge==='ew') perFace[face]=Math.max(perFace[face],roof+gutter.channelWidth+.13);

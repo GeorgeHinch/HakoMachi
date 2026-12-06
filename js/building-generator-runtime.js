@@ -4,6 +4,7 @@
 
 /* ===== js/00-00-prelude.js ===== */
 import * as githubData from './shared/github-data.js';
+import { INDUSTRIAL_FIXTURE_STYLES, normalizeIndustrialDetails, industrialDepthEnvelope, addIndustrialDetailsToZip } from './building-generator/data/industrial-details.js?v=hm-assets-20260814-01';
 import { createHakoMachiLogger } from './shared/hakomachi-diagnostics.js';
 
 const logger = createHakoMachiLogger('Building Generator');
@@ -4560,6 +4561,8 @@ const FIXTURE_STYLES = {
 
 /* Default fixture dimensions for a given style, mirroring getWindowDims().
  * Used by the toolbox card and editor when no custom size has been set. */
+Object.assign(FIXTURE_STYLES, INDUSTRIAL_FIXTURE_STYLES);
+
 function getFixtureDims(styleKey) {
   const s = FIXTURE_STYLES[styleKey];
   if (!s) return { w: 4, h: 4 };
@@ -5528,6 +5531,7 @@ const ROOFTOP_EQUIPMENT = {
    STATE
    ===================================================================== */
 let CONFIG = {
+  industrialDetails: normalizeIndustrialDetails(null),
   buildingType: 'industrial_loading',
   buildingName: null,
   width: 80, depth: 80, height: 120,
@@ -23469,6 +23473,7 @@ function updateConditionalFields() {
 
 /* Apply preset defaults from a building type */
 function applyBuildingTypeDefaults() {
+  CONFIG.industrialDetails = normalizeIndustrialDetails(null);
   const type = val('buildingType');
   const defaults = BUILDING_TYPES[type].defaults;
   upgradeConfigToCurrentStorage(CONFIG);
@@ -27475,6 +27480,9 @@ function regenerate() {
   for (const msg of embeddedRailValidationWarnings(CONFIG)) {
     warnings += `<div class="warn">${msg}</div>`;
   }
+  const industrialLimit = industrialDepthEnvelope(CONFIG);
+  if (industrialLimit?.unsupported) warnings += '<div class="warn">Industrial depth check supports only simple rectangular gabled buildings with known fixtures.</div>';
+  else if (industrialLimit && !industrialLimit.ok) warnings += `<div class="warn">Industrial detail depth ${industrialLimit.estimated.toFixed(2)} mm exceeds ${industrialLimit.limit} mm.</div>`;
   document.getElementById('warnings').innerHTML = warnings;
 
   try {
@@ -28529,6 +28537,11 @@ function createAssemblyManualHtml(plan = {}, sequence = plan.sequence || {}, ill
 /* Export ZIP */
 async function exportZip() {
   readForm();
+  const industrialLimit = industrialDepthEnvelope(CONFIG);
+  if (industrialLimit?.unsupported || (industrialLimit && !industrialLimit.ok)) {
+    flashMessage(industrialLimit.unsupported ? 'Industrial depth constraint cannot be checked for this geometry.' : `Industrial details exceed the ${industrialLimit.limit} mm depth limit.`, 'err');
+    return;
+  }
   const result = generateBuilding(CONFIG);
   normalizePartsMetadata(result.parts);
 
@@ -28662,6 +28675,7 @@ async function exportZip() {
     logger.warn('STL generation failed, skipping:', e);
   }
 
+  addIndustrialDetailsToZip(zip, CONFIG);
   const blob = await zip.generateAsync({ type: 'blob' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -30633,6 +30647,7 @@ function applyLoadedConfig(data) {
     ...CONFIG,                       // current state as last-resort fallback
     ...base,                         // defaults for the building type
     ...data,                         // user-provided values override
+    industrialDetails: normalizeIndustrialDetails(data.industrialDetails),
     buildingType: typeKey,
     claddingStyle:  validEnum('claddingStyle',  CLADDING_STYLES,  base.claddingStyle),
     windowStyle:    validEnum('windowStyle',    WINDOW_STYLES,    base.windowStyle),

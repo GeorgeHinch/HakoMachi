@@ -1,3 +1,5 @@
+import { INDUSTRIAL_FIXTURE_STYLES } from './industrial-details.js';
+
 /* =====================================================================
    FIXTURE STYLES  — wall-mounted surface fixtures
    =====================================================================
@@ -802,6 +804,8 @@ export const FIXTURE_STYLES = {
 
 /* Default fixture dimensions for a given style, mirroring getWindowDims().
  * Used by the toolbox card and editor when no custom size has been set. */
+Object.assign(FIXTURE_STYLES, INDUSTRIAL_FIXTURE_STYLES);
+
 export function getFixtureDims(styleKey) {
   const s = FIXTURE_STYLES[styleKey];
   if (!s) return { w: 4, h: 4 };

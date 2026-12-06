@@ -39,7 +39,7 @@ export const INDUSTRIAL_FIXTURE_STYLES = {
 };
 
 export const INDUSTRIAL_ACCESSORIES = Object.freeze({
-  workbench:{label:'Steel workshop bench',size:[12,4.5,6],count:1},
+  workbench:{label:'Steel workshop bench',size:[12,4.5,7.3],count:1},
   tool_cabinet:{label:'Drawer tool cabinet',size:[4.5,3.2,6],count:1},
   parts_rack:{label:'Open parts rack',size:[10,3.6,12],count:2},
   locker:{label:'Two-door staff locker',size:[5,3,11],count:1},
@@ -96,7 +96,7 @@ export function industrialDepthEnvelope(cfg) {
       } else if(f.type==='awning'||f.type==='balcony') return {unsupported:true,limit:o.maxDepthMm};
       else if(f.type==='bay'||f.type==='door'||f.type==='window') perFace[face]=Math.max(perFace[face],3*t);
     }
-    if(gutter?.ridge==='ew') perFace[face]=Math.max(perFace[face],roof+gutter.channelWidth);
+    if(gutter?.ridge==='ew') perFace[face]=Math.max(perFace[face],roof+gutter.channelWidth+.13);
   }
   if(cfg.trimOverhang&&(cfg.trimTop||cfg.trimBottom||cfg.trimBelt)) {
     for(const f of ['front','back'])perFace[f]=Math.max(perFace[f],t+num(cfg.trimOverhang)+t);
@@ -160,7 +160,7 @@ export function accessoryBoxes(key) {
     add(9.65,.8,6.35,.65,1.4,.9);add(8.9,1.15,6.4,1.1,.7,.35);
   }else if(key==='tool_cabinet'){
     add(.25,.15,.4,4,2.8,5.35);add(0,0,5.65,4.5,3.2,.35);add(.25,.15,0,4,.5,.5);
-    for(let i=0;i<5;i++){const z=.55+i;add(.45,0,z,3.6,.35,.8);add(1.45,0,z+.48,1.6,.22,.18);}
+    for(let i=0;i<5;i++){const z=.55+i;add(.45,0,z,3.6,.35,.8);add(1.45,-.16,z+.48,1.6,.25,.18);}
   }else if(key==='parts_rack'){
     for(const x of [0,9.4])for(const y of [0,3])add(x,y,0,.6,.6,12);
     for(const z of [.4,3.1,5.8,8.5,11.4]){add(0,0,z,10,3.6,.45);add(0,3.1,z,.6,0.5,1.05);add(9.4,3.1,z,.6,.5,1.05);add(.5,3.05,z,9,.55,.9);}
@@ -169,20 +169,20 @@ export function accessoryBoxes(key) {
     add(.85,.45,3.55,2.8,2.2,1.35);add(4.2,.6,6.25,2.9,2,1.4);add(1.1,.5,8.95,4,2.5,1.45);
   }else if(key==='locker'){
     add(0,.3,.3,5,2.7,10.7);add(.25,0,.55,2.15,.4,10.05);add(2.6,0,.55,2.15,.4,10.05);
-    for(const x of [1.95,4.3]){add(x,0,4.3,.25,.28,.75);for(const z of [8.8,9.2,9.6])add(x-1.25,0,z,1.25,.18,.18);}
+    for(const x of [1.95,4.3]){add(x,-.16,4.3,.25,.28,.75);for(const z of [8.8,9.2,9.6])add(x-1.25,-.13,z,1.25,.18,.18);}
     add(.2,.3,0,4.6,2.4,.4);
   }else if(key==='bollard'){
     add(0,0,0,1.4,1.4,.35);add(.25,.25,.35,.9,.9,5.9);add(.18,.18,6.05,1.04,1.04,.35);
     for(const z of [1.2,3.1,5])add(.19,.19,z,1.02,1.02,.24);
   }else if(key==='condenser'){
     add(0,.25,.45,6,2.25,4.55);add(.3,0,.8,3.25,.45,3.6);
-    for(let i=0;i<7;i++)add(.5,0,1+i*.43,2.85,.18,.16);
-    add(3.85,0,.8,1.85,.4,3.6);for(const z of [1.15,1.55,1.95,2.35])add(4.1,0,z,1.3,.18,.15);
+    for(let i=0;i<7;i++)add(.5,-.14,1+i*.43,2.85,.18,.16);
+    add(3.85,0,.8,1.85,.4,3.6);for(const z of [1.15,1.55,1.95,2.35])add(4.1,-.13,z,1.3,.18,.15);
     add(.3,.45,0,1,1.75,.55);add(4.7,.45,0,1,1.75,.55);
   }else if(key==='electrical_box'){
     add(0,.25,.5,5,2.25,8.5);add(.2,0,.75,2.2,.35,7.9);add(2.6,0,.75,2.2,.35,7.9);
-    add(2,0,4,.27,.27,1.15);add(2.85,0,4,.27,.27,1.15);
-    add(.6,0,6.9,1.3,.17,.8);for(const z of [1.2,1.65,2.1])add(3,0,z,1.2,.18,.18);
+    add(2,-.16,4,.27,.27,1.15);add(2.85,-.16,4,.27,.27,1.15);
+    add(.6,-.13,6.9,1.3,.17,.8);for(const z of [1.2,1.65,2.1])add(3,-.13,z,1.2,.18,.18);
     add(.3,.25,0,4.4,2,.55);
   }
   return p;

@@ -5,6 +5,7 @@
 
 import { installThreeRenderCanvas } from '../../shared/browser-utils.js';
 import { createHakoMachiLogger } from '../../shared/hakomachi-diagnostics.js';
+import { industrialRearCropBuildConfig } from '../data/industrial-details.js?v=hm-assets-20260814-01';
 import { buildWindowSvgBody, getGroundFloorWindowDims, getWindowDims } from '../data/opening-styles.js?v=hm-assets-20260814-01';
 import { embeddedRailOrientation, embeddedRailProfile, embeddedRailsForCfg, sampleLayoutCutSegments } from '../core/layout-cut-geometry.js?v=hm-assets-20260814-01';
 import { collectPreviewLayoutCuts, previewLayoutCutsActive } from './layout-cut-helpers.js?v=hm-assets-20260814-01';
@@ -1085,6 +1086,16 @@ export function buildGeneratedStlPreviewGroup(cfg) {
 
 export function buildHakoMachiBuildingPreviewGroup(cfg, opts = {}) {
   upgradeConfigToCurrentStorage(cfg);
+  const retained = industrialRearCropBuildConfig(cfg);
+  if (retained) {
+    // Keep the conceptual frontage aligned in the shared/site planner preview.
+    const inner = buildHakoMachiBuildingPreviewGroup(retained, opts);
+    const outer = new THREE.Group();
+    inner.position.z += (retained.depth - cfg.depth) / 2;
+    outer.add(inner);
+    outer.userData.industrialRearCrop = retained._industrialRearCrop;
+    return outer;
+  }
   const includeStlOverlay = opts.includeStlOverlay ?? threePreviewUseStlGeometry;
 
   // Use lastPlan if available; otherwise compute it fresh
@@ -1507,8 +1518,9 @@ export function buildHakoMachiBuildingPreviewGroup(cfg, opts = {}) {
   function makeWallFace3D(blockCfg, blockPlan, face, wallW, ops, mirrorX) {
     const profile = get3DWallProfileForFace(blockCfg, blockPlan, face);
     const vis = visOnly(ops).map(op => normalizeOpeningFor3DWallMesh(op, wallW, mirrorX));
-    const tex = buildWallTexture(blockCfg, wallW, profile.texH, profile.baseH, vis, mirrorX);
-    const faceMat = material3DForCladdingStyle(blockCfg, blockCfg.claddingStyle, { roughness: 0.8 }, 0xc9b89b);
+    const plainBack = blockCfg._industrialRearCrop && face === 'back';
+    const tex = plainBack ? null : buildWallTexture(blockCfg, wallW, profile.texH, profile.baseH, vis, mirrorX);
+    const faceMat = plainBack ? material3DForId(blockCfg, 'core', { roughness: 0.9 }, 0xc9b89b) : material3DForCladdingStyle(blockCfg, blockCfg.claddingStyle, { roughness: 0.8 }, 0xc9b89b);
     const mesh = buildWallMesh3D(
       wallW, profile.wallH, profile.baseH, t, vis,
       faceMat, mirrorX, tex, profile.gablePitch, profile.slantPitch
@@ -1867,7 +1879,8 @@ export function buildHakoMachiBuildingPreviewGroup(cfg, opts = {}) {
     const ohEave  = nsAxis ? ohFB3 : ohEW3;
     const ohVerge = nsAxis ? ohEW3 : ohFB3;
     const ohSlant = ohEave * (panelH0 / span);
-    const panelH  = panelH0 + 2 * ohSlant;
+    const rearCropped = !!cfg._industrialRearCrop;
+    const panelH  = panelH0 + (rearCropped ? 1 : 2) * ohSlant;
     // Top-face dimensions (the slope, in roof-local frame): nsAxis →
     // (w+2·ohVerge) by panelH; ewAxis → panelH by (d+2·ohVerge).
     const topW = nsAxis ? (w + 2 * ohVerge) : panelH;
@@ -1883,7 +1896,7 @@ export function buildHakoMachiBuildingPreviewGroup(cfg, opts = {}) {
     // this sign inverted, which made east/west sloped preview roofs render
     // as if the high side were on the opposite edge.
     rm.rotation.z = nsAxis ? 0 : (slopeDir === 'east' ? angle : -angle);
-    rm.position.set(0, h + pitch / 2, 0);   // centre of slope above wall top (both eave ends equal)
+    rm.position.set(0, h + pitch / 2 - (rearCropped ? ohEave * pitch / span / 2 : 0), rearCropped ? -ohEave / 2 : 0);
     group.add(rm);
   } else if (isPreviewGabledRoofStyle(roofStyle3d)) {
     const pitch = cfg.roofPitch || 10;
@@ -3368,6 +3381,9 @@ function addLayoutCutGuidePreview3D(group, cfg, topY) {
 
 export function applyLayoutCutClippingToGroup(group, cfg, transformMatrix = null) {
   if (!group || !cfg || typeof THREE === 'undefined') return [];
+  // The physical crop has already been regenerated; clipping again would
+  // cut the closure/roof thickness and spoil the front overhang.
+  if (group.userData?.industrialRearCrop) return [];
   const w = Number(cfg.width || 0) || 0;
   const d = Number(cfg.depth || 0) || 0;
   const planes = [];

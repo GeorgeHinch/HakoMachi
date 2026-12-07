@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  INDUSTRIAL_FIXTURE_STYLES, normalizeIndustrialDetails, industrialDrainage,
+  INDUSTRIAL_FIXTURE_STYLES, normalizeIndustrialDetails, industrialRearCrop, industrialRearCropBuildConfig, industrialDrainage,
   industrialDepthEnvelope, industrialPrintParts, meshUnion, binaryStl,
   addIndustrialDetailsToZip, industrialSignSheet
 } from '../js/building-generator/data/industrial-details.js';
@@ -58,3 +58,59 @@ const disabled={files:new Map(),file(n,d){this.files.set(n,d);}};
 addIndustrialDetailsToZip(disabled,{...cfg,industrialDetails:null});
 assert.equal(disabled.files.size,0);
 console.log('Industrial detail kit: configuration, drainage, depth guard, mesh topology, STL and sign export passed.');
+
+const cropped=JSON.parse(fs.readFileSync(new URL('../examples/JR_Freight_Track_Maintenance_Stores_v3_Cropped.hako',import.meta.url),'utf8'));
+const before=JSON.stringify(cropped);
+const cut=industrialRearCrop(cropped);
+assert.equal(cut.depth,36);
+assert.equal(cut.conceptualDepth,80);
+assert.equal(cut.rise,4.5);
+const built=industrialRearCropBuildConfig(cropped);
+assert.equal(built.depth,36);
+assert.equal(built.roofStyle,'slanted');
+assert.equal(built.roofSlopeDirection,'back');
+assert.equal(built.roofPitch,4.5);
+assert.deepEqual(built.wallFeatures.back,[]);
+assert.equal(built.wallFeatures.front.length,cropped.wallFeatures.front.length);
+assert.equal(built.layoutCuts.length,0);
+assert.equal(industrialRearCropBuildConfig(built),null);
+assert.equal(JSON.stringify(cropped),before,'saved conceptual building must not be mutated');
+const cropDrainage=industrialDrainage(cropped);
+assert.deepEqual(cropDrainage.eaves,['front']);
+assert.equal(cropDrainage.segments,4);
+assert.equal(cropDrainage.length,30.5);
+const cropLimit=industrialDepthEnvelope(cropped);
+assert.equal(cropLimit.ok,true);
+assert.equal(cropLimit.retainedDepth,36);
+assert.ok(cropLimit.estimated>40&&cropLimit.estimated<41);
+const croppedParts=industrialPrintParts(cropped);
+assert.equal(croppedParts.reduce((n,p)=>n+p.count,0),15);
+assert.equal(croppedParts.find(p=>p.name==='downpipe_elbow').count,2);
+assert.equal(croppedParts.filter(p=>p.name.startsWith('gutter_')).reduce((n,p)=>n+p.count,0),4);
+const cropZip={files:new Map(),file(n,d){this.files.set(n,d);}};
+addIndustrialDetailsToZip(cropZip,cropped);
+assert.match(cropZip.files.get('industrial_resin/README.txt'),/retained eave \(front\)/);
+assert.ok(cropZip.files.has('industrial_resin/downpipe_elbow_print_2.stl'));
+assert.ok(!cropZip.files.has('industrial_resin/downpipe_elbow_print_4.stl'));
+const changedCut=(changes)=>({...cropped,layoutCuts:[{...cropped.layoutCuts[0],...changes}]});
+assert.equal(industrialRearCrop(changedCut({x1:130,x2:-10,keepSide:'left'})).depth,36);
+assert.equal(industrialRearCrop(changedCut({solidBack:false})),null);
+assert.equal(industrialRearCrop(changedCut({keepSide:'left'})),null);
+assert.equal(industrialRearCrop(changedCut({y2:35})),null);
+assert.equal(industrialRearCrop(changedCut({y1:41,y2:41})),null);
+assert.equal(industrialRearCrop(changedCut({x2:90})),null);
+assert.equal(industrialDepthEnvelope(changedCut({type:'arc'})).unsupported,true);
+assert.equal(industrialDrainage(changedCut({type:'arc'})),null);
+assert.equal(industrialDepthEnvelope(changedCut({enabled:false})).ok,false,'disabled cut must use conceptual dimensions');
+assert.equal(industrialDepthEnvelope({...cropped,depth:100,layoutCuts:[{...cropped.layoutCuts[0],y1:44,y2:44}]}).ok,false);
+const extended={...cropped,wallFeatures:{...cropped.wallFeatures,east:[
+  {type:'fixture',style:'industrial_concrete_plinth',x:20,w:30,y:36,h:4},
+  {type:'window',style:'industrial_small',x:30,w:8,y:12,h:8},
+  {type:'printed_item',style:'jr_freight_maintenance_sign',x:45,w:27,y:5,h:7}
+],back:[{type:'printed_item',style:'jr_freight_maintenance_sign',x:10,w:27,y:5,h:7}]}};
+const retained=industrialRearCropBuildConfig(extended);
+assert.equal(retained.wallFeatures.east.length,1);
+assert.equal(retained.wallFeatures.east[0].w,13);
+assert.equal(retained.wallFeatures.back.length,0);
+assert.equal((industrialSignSheet(extended).match(/保線・資材倉庫/g)||[]).length,1);
+console.log('Rear crop: retained shell, eave counts, depth bounds, feature clipping and unchanged conceptual config passed.');

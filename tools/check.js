@@ -142,6 +142,10 @@ if (ok && !syntaxOnly) {
   ok = run('runtime check', process.execPath, [path.join('tools', 'runtime_check.js')]);
 }
 
+if (ok && !syntaxOnly) {
+  ok = run('industrial detail and rear crop checks', process.execPath, [path.join('tools', 'industrial-details-check.mjs')]);
+}
+
 if (ok && includeBrowser) {
   ok = run('Playwright browser checks', process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'check:browser']);
 }

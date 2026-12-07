@@ -4,7 +4,7 @@
 
 /* ===== js/00-00-prelude.js ===== */
 import * as githubData from './shared/github-data.js';
-import { INDUSTRIAL_FIXTURE_STYLES, INDUSTRIAL_PRINTED_STYLES, INDUSTRIAL_ACCESSORIES, normalizeIndustrialDetails, industrialDepthEnvelope, addIndustrialDetailsToZip } from './building-generator/data/industrial-details.js?v=hm-assets-20260814-01';
+import { INDUSTRIAL_FIXTURE_STYLES, INDUSTRIAL_PRINTED_STYLES, INDUSTRIAL_ACCESSORIES, normalizeIndustrialDetails, industrialRearCrop, industrialRearCropBuildConfig, industrialDrainage, industrialDepthEnvelope, addIndustrialDetailsToZip } from './building-generator/data/industrial-details.js?v=hm-assets-20260814-01';
 import { createHakoMachiLogger } from './shared/hakomachi-diagnostics.js';
 
 const logger = createHakoMachiLogger('Building Generator');
@@ -11515,7 +11515,7 @@ function generateSlantedRoof(cfg, plan) {
     const ohSlant = ohEave > 0 ? ohEave * (slantLen0 / span0) : 0;
 
     // Total panel dimensions — both eave ends overhang, both verge sides overhang
-    const slantLen = slantLen0 + 2 * ohSlant;
+    const slantLen = slantLen0 + (cfg._industrialRearCrop ? 1 : 2) * ohSlant;
     const perpLen  = perpLen0  + 2 * ohVerge;
 
     // Tongue/slot joints at the eave edges: for NS-axis slope, the FB walls
@@ -16676,7 +16676,7 @@ function generateCornerTrim(cfg, plan) {
     return baseH + (isHighCorner ? pitch : 0);
   }
 
-  const corners = ['ne', 'nw', 'se', 'sw'];
+  const corners = cfg._industrialRearCrop ? ['se', 'sw'] : ['ne', 'nw', 'se', 'sw'];
   const heights = corners.map(cornerHeight);
 
   // Sheet layout — horizontal stack with 5 mm gutters. Strips are 3 mm wide
@@ -16706,12 +16706,12 @@ function generateCornerTrim(cfg, plan) {
 
   return [{
     id: 'corner_trim',
-    name: `Corner trim — 4 strips, 3 mm wide (${heightsLbl} mm)`,
+    name: `Corner trim — ${corners.length} strips, 3 mm wide (${heightsLbl} mm)`,
     material: 'cladding',
     bboxW: x, bboxH: maxH + 2 * gutter,
     bboxOffsetX: 0, bboxOffsetY: 0,
     paths: [], rects, lines,
-    assemblyNote: 'Score along the etched centre line of each strip, fold 90°, and glue 1.5 mm to each cladding face that meets at the corner. Strips are laid out left → right as NE · NW · SE · SW (back-east, back-west, front-east, front-west).',
+    assemblyNote: 'Score along the etched centre line of each strip, fold 90°, and glue 1.5 mm to each cladding face that meets at the corner. Strips are laid out left → right in the order shown in the part name.',
   }];
 }
 
@@ -17174,6 +17174,10 @@ function generateRoofFasciaTrim(cfg, plan) {
       parts.push(mkPart(`parallelogram_${face}`,
                         `${face[0].toUpperCase() + face.slice(1)} wall slant fascia trim (parallelogram)`,
                         parallelogram, bboxW, bboxH));
+    }
+    if (cfg._industrialRearCrop) {
+      const len = cfg.width + 2 * (cfg.roofOverhangEW || 0);
+      parts.push(mkPart('straight_front', 'Front eave fascia trim (rear crop)', [[0,0],[len,0],[len,trimW],[0,trimW]], len, trimW));
     }
     return parts;
   }
@@ -22555,6 +22559,15 @@ function setWingGenerationOverride(generator) {
 
 function generateBuilding(cfg) {
   upgradeConfigToCurrentStorage(cfg);
+  const retained = industrialRearCropBuildConfig(cfg);
+  if (retained) {
+    // Generate a real half-relief shell: all tabs, slots, floor, sloped roof,
+    // wall fixtures and interior partitions use the retained dimensions.
+    // Do not write the derived slanted roof back to the conceptual design.
+    const result = generateBuilding(retained);
+    result.rearCrop = retained._industrialRearCrop;
+    return result;
+  }
   // Route to the multi-block generator whenever wings are present.
   if ((cfg.wings || []).length > 0) {
     const wingResult = (wingGenerationOverride || generateBuildingWithWings)(cfg);
@@ -22567,7 +22580,12 @@ function generateBuilding(cfg) {
   parts.push(generateSideWall(cfg, plan, 'E'));
   parts.push(generateSideWall(cfg, plan, 'W'));
   parts.push(generateFrontBackWall(cfg, plan, 'front'));
-  parts.push(generateFrontBackWall(cfg, plan, 'back'));
+  const backWall = generateFrontBackWall(cfg, plan, 'back');
+  if (cfg._industrialRearCrop) {
+    backWall.name = 'Plain structural crop closure (rear)';
+    backWall.assemblyNote = 'Glue the plain rear closure inside the cropped footprint using the regenerated side and floor joints. Do not clad or add a rear eave.';
+  }
+  parts.push(backWall);
   parts.push(...generateFrontChamferWalls(cfg, plan));
   const roofResult = generateRoof(cfg, plan);
   if (Array.isArray(roofResult)) parts.push(...roofResult); else parts.push(roofResult);
@@ -22582,6 +22600,7 @@ function generateBuilding(cfg) {
   // Otherwise produce one full panel per wall.
   if (hasSplitCladding(cfg)) {
     for (const which of ['front', 'back', 'east', 'west']) {
+      if (cfg._industrialRearCrop && which === 'back') continue;
       parts.push(generateCladdingPanel(cfg, plan, which, 'upper'));
       parts.push(generateCladdingPanel(cfg, plan, which, 'ground'));
     }
@@ -22589,7 +22608,7 @@ function generateBuilding(cfg) {
     parts.push(...generateFrontChamferCladdingPanels(cfg, plan, 'ground'));
   } else {
     parts.push(generateCladdingPanel(cfg, plan, 'front'));
-    parts.push(generateCladdingPanel(cfg, plan, 'back'));
+    if (!cfg._industrialRearCrop) parts.push(generateCladdingPanel(cfg, plan, 'back'));
     parts.push(generateCladdingPanel(cfg, plan, 'east'));
     parts.push(generateCladdingPanel(cfg, plan, 'west'));
     parts.push(...generateFrontChamferCladdingPanels(cfg, plan));
@@ -27503,9 +27522,10 @@ function regenerate() {
     warnings += `<div class="warn">${msg}</div>`;
   }
   const industrialLimit = industrialDepthEnvelope(CONFIG);
+  const rearCrop = industrialRearCrop(CONFIG);
   const industrialStatus = document.getElementById('industrialDepthStatus');
-  if (industrialStatus) industrialStatus.textContent = industrialLimit?.unsupported ? 'Depth check unavailable for this shape.' : industrialLimit ? `Estimated installed depth: ${industrialLimit.estimated.toFixed(2)} / ${industrialLimit.limit.toFixed(2)} mm` : '';
-  if (industrialLimit?.unsupported) warnings += '<div class="warn">Industrial depth check supports only simple rectangular gabled buildings with known fixtures.</div>';
+  if (industrialStatus) industrialStatus.textContent = industrialLimit?.unsupported ? 'Depth check unavailable for this shape.' : industrialLimit ? `Estimated installed depth: ${industrialLimit.estimated.toFixed(2)} / ${industrialLimit.limit.toFixed(2)} mm${rearCrop ? ` · retained ${rearCrop.depth} of ${rearCrop.conceptualDepth} mm` : ''}` : '';
+  if (industrialLimit?.unsupported) warnings += '<div class="warn">Industrial depth check supports simple rectangular gabled buildings and full-width straight solid-backed rear cuts before the ridge.</div>';
   else if (industrialLimit && !industrialLimit.ok) warnings += `<div class="warn">Industrial detail depth ${industrialLimit.estimated.toFixed(2)} mm exceeds ${industrialLimit.limit} mm.</div>`;
   document.getElementById('warnings').innerHTML = warnings;
 
@@ -28166,7 +28186,8 @@ function assemblyWarnings(parts, sourceParts) {
   return warnings;
 }
 function createAssemblyPlan(input = {}) {
-  const cfg = assemblyCloneJson(input.config || {});
+  const original = assemblyCloneJson(input.config || {});
+  const cfg = industrialRearCropBuildConfig(original) || original;
   const generation = input.generation || {};
   const sourceParts = normalizePartsMetadata(assemblyCloneJson(generation.parts || []));
   const usedIds = new Set();
@@ -28180,7 +28201,7 @@ function createAssemblyPlan(input = {}) {
     schemaVersion: ASSEMBLY_PLAN_SCHEMA_VERSION,
     generator: 'HakoMachi Building Generator',
     deterministicKey: assemblySimpleHash(assemblyStableStringify({ config: cfg, parts: parts.map(p => [p.id, p.exportRef.path, p.role, p.area, p.material]) })),
-    source: { kind: input.sourceKind || 'generated-building', buildingType: cfg.buildingType || null, buildingName: cfg.buildingName || cfg.name || null, dimensionsMm: { width: Number(cfg.width) || null, depth: Number(cfg.depth) || null, height: Number(cfg.height) || null } },
+    source: { kind: input.sourceKind || 'generated-building', buildingType: cfg.buildingType || null, buildingName: cfg.buildingName || cfg.name || null, dimensionsMm: { width: Number(cfg.width) || null, depth: Number(cfg.depth) || null, height: Number(cfg.height) || null }, ...(cfg._industrialRearCrop ? { rearCrop: cfg._industrialRearCrop } : {}) },
     parts,
     materialLayers: assemblyMaterialLayers(parts),
     relationships,
@@ -28561,6 +28582,10 @@ function createAssemblyManualHtml(plan = {}, sequence = plan.sequence || {}, ill
 /* Export ZIP */
 async function exportZip() {
   readForm();
+  if (CONFIG.industrialDetails?.enabled && CONFIG.industrialDetails.gutters && layoutCutsActive(CONFIG) && !industrialDrainage(CONFIG)) {
+    flashMessage('Drainage is not supported for this layout cut. Use a straight solid-backed rear cut before the ridge.', 'err');
+    return;
+  }
   const industrialLimit = industrialDepthEnvelope(CONFIG);
   if (industrialLimit?.unsupported || (industrialLimit && !industrialLimit.ok)) {
     flashMessage(industrialLimit.unsupported ? 'Industrial depth constraint cannot be checked for this geometry.' : `Industrial details exceed the ${industrialLimit.limit} mm depth limit.`, 'err');
@@ -28621,8 +28646,10 @@ async function exportZip() {
   // --- README manifest ---
   let manifest = `# HakoMachi — Output Manifest\n\n`;
   manifest += `Building type: ${BUILDING_TYPES[CONFIG.buildingType].label}\n`;
-  manifest += `Outer dimensions: ${CONFIG.width} × ${CONFIG.depth} × ${CONFIG.height} mm\n`;
-  manifest += `Real-world (1:150): ${(CONFIG.width*0.15).toFixed(1)} × ${(CONFIG.depth*0.15).toFixed(1)} × ${(CONFIG.height*0.15).toFixed(1)} m\n`;
+  const rearCrop = result.rearCrop;
+  manifest += `Outer core dimensions: ${CONFIG.width} × ${rearCrop?.depth ?? CONFIG.depth} × ${CONFIG.height} mm (wall height)\n`;
+  if (rearCrop) manifest += `Conceptual building depth: ${rearCrop.conceptualDepth} mm; retained depth: ${rearCrop.depth} mm; roof rises ${rearCrop.rise.toFixed(2)} mm to the crop. Plain rear closure; no rear eave or cladding.\n`;
+  manifest += `Real-world retained section (1:150): ${(CONFIG.width*0.15).toFixed(1)} × ${((rearCrop?.depth ?? CONFIG.depth)*0.15).toFixed(1)} × ${(CONFIG.height*0.15).toFixed(1)} m\n`;
   const splitCount = result.parts.filter(p => p && p.meta && p.meta.sheetSplit).length;
   if (splitCount) manifest += `Sheet-split wall segments: ${splitCount} (core-wall splits include interior splice plates where needed)\n`;
   manifest += `\n`;
@@ -29206,6 +29233,8 @@ function addSlantedSlab(triArr, p0, p1, p2, p3, thick) {
 }
 
 function generateBuildingStl(cfg) {
+  const retained = industrialRearCropBuildConfig(cfg);
+  if (retained) return generateBuildingStl(retained);
   const plan = buildEdgePlans(cfg);
   const tris = new TriList();
   const matT = cfg.coreThickness;
@@ -29538,7 +29567,18 @@ function generateBuildingStl(cfg) {
   // Simplification: cladding spans Z ∈ [0, H] (matches wall body), no cT extra at top/bottom.
   //   This is "good enough" for visualization. Real builds vary.
   tris.wallWithHoles('Y', -cT, W + cT, 0, H, -cT, 0, frontHoles);
-  tris.wallWithHoles('Y', -cT, W + cT, 0, H, D, D + cT, backHoles);
+  if (!cfg._industrialRearCrop) tris.wallWithHoles('Y', -cT, W + cT, 0, H, D, D + cT, backHoles);
+  if (cfg._industrialRearCrop) {
+    // Close the high end of the retained slope in the simplified STL preview.
+    tris.box(0, W, D - matT, D, H, H + cfg.roofPitch);
+    const slope = cfg.roofPitch / D;
+    for (const [x0,x1] of [[-cT,matT],[W-matT,W+cT]]) {
+      const y0=matT,y1=D-matT,z0=H+slope*y0,z1=H+slope*y1;
+      const a=[x0,y0,H],b=[x0,y1,H],c=[x0,y1,z1],d=[x0,y0,z0];
+      const e=[x1,y0,H],f=[x1,y1,H],g=[x1,y1,z1],h=[x1,y0,z0];
+      for (const q of [[a,b,c,d],[e,h,g,f],[a,d,h,e],[b,f,g,c],[d,c,g,h],[a,e,f,b]]) tris.tris.push([q[0],q[1],q[2]],[q[0],q[2],q[3]]);
+    }
+  }
   // Side cladding: X ∈ [-cT, 0] (west) and [W, W + cT] (east). Y ∈ [0, D] (extends cT past front+back ends? no, sits between them)
   // Following the 2D convention: side cladding sits BETWEEN front+back cladding overhangs (Y range [matT, D-matT]).
   // But for visualization we want continuous coverage at corners. The front/back cladding extends past, so we want the side cladding to fill the gap.
@@ -29578,7 +29618,8 @@ function generateBuildingStl(cfg) {
     } else if (slopeDir === 'back') {
       // High = north (y=D), low = south (y=0)
       p0=[-ohEW, -ohFB, H-ohFB*slopeRateY];     p1=[W+ohEW, -ohFB, H-ohFB*slopeRateY];
-      p2=[W+ohEW, D+ohFB, H+pitch+ohFB*slopeRateY]; p3=[-ohEW, D+ohFB, H+pitch+ohFB*slopeRateY];
+      const rearOH = cfg._industrialRearCrop ? 0 : ohFB;
+      p2=[W+ohEW, D+rearOH, H+pitch+rearOH*slopeRateY]; p3=[-ohEW, D+rearOH, H+pitch+rearOH*slopeRateY];
     } else if (slopeDir === 'east') {
       // High = east (x=W), low = west (x=0)
       p0=[-ohEW, -ohFB, H-ohEW*slopeRateX];     p1=[W+ohEW, -ohFB, H+pitch+ohEW*slopeRateX];

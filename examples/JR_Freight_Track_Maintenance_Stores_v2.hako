@@ -1,0 +1,428 @@
+{
+  "buildingType": "workshop",
+  "buildingName": "JR Freight | Track Maintenance and Stores — Industrial Detail",
+  "width": 120,
+  "depth": 36,
+  "height": 40,
+  "heightIncludesParapet": true,
+  "wallExposureZones": [],
+  "heightMode": "absolute",
+  "floorCount": 1,
+  "floorHeight": 40,
+  "claddingStyle": "ribbed_metal_narrow",
+  "roofCladdingStyle": "standing_seam_metal",
+  "interiorCladding": true,
+  "interiorCladdingStyle": "concrete_panel_small",
+  "windowStyle": "industrial_small",
+  "windowScale": "default",
+  "windowDensity": "sparse",
+  "firstFloorHeightEnabled": false,
+  "firstFloorHeight": 35,
+  "firstFloorWindowStyleEnabled": false,
+  "firstFloorWindowStyle": "storefront",
+  "firstFloorWindowScale": "default",
+  "firstFloorCladdingStyleEnabled": false,
+  "firstFloorCladdingStyle": "cement_siding_lap",
+  "groundFloorOffsetEnabled": false,
+  "groundFloorOffsetAmount": 10,
+  "rooftopMechRoom": false,
+  "rooftopMechRoomWidth": 25,
+  "rooftopMechRoomDepth": 20,
+  "rooftopMechRoomHeight": 18,
+  "rooftopMechRoomXOffset": 0,
+  "rooftopMechRoomYOffset": 10,
+  "rooftopEquipment": {
+    "ac_small": 0,
+    "ac_large": 0,
+    "cooling_tower": 0,
+    "water_tank_round": 0,
+    "water_tank_square": 0,
+    "mushroom_vent": 0,
+    "elec_cabinet": 0,
+    "antenna_mast": 0
+  },
+  "roofStyle": "gabled",
+  "parapetHeight": 0,
+  "parapetInnerCladding": true,
+  "roofPitch": 2.2,
+  "roofRidgeDirection": "ew",
+  "roofSlopeDirection": "back",
+  "roofOverhangFB": 1,
+  "roofOverhangEW": 1,
+  "roofOverhang": 1,
+  "roofOverhangLinked": false,
+  "doorStyle": "single_metal_window",
+  "frontDoorCount": 0,
+  "backDoorCount": 0,
+  "sideDoorCount": 0,
+  "trimTop": false,
+  "trimBottom": false,
+  "trimBelt": false,
+  "trimHeight": 2,
+  "trimOverhang": 0.28,
+  "cornerTrim": true,
+  "parapetCap": false,
+  "soffitCladding": false,
+  "roofFasciaTrim": true,
+  "floorPanels": false,
+  "lastWallSide": "back",
+  "floorOutlineOpening": false,
+  "floorOutlineBorderMm": 8,
+  "floorOutlineOpeningOnInterFloors": false,
+  "sheetSplitEnabled": true,
+  "sheetSplitMinSegmentMm": 40,
+  "sheetSplitSpliceWidthMm": 16,
+  "sheetSplitStaggerCladdingMm": 24,
+  "coreThickness": 1.5,
+  "claddingThickness": 0.28,
+  "claddingExtendsToFloorBottom": true,
+  "tongueWidth": 12,
+  "asymmetricWallKeying": true,
+  "kerfComp": -0.005,
+  "surfaceFeatureTrimOffset": 0.75,
+  "wallFeatures": {
+    "front": [
+      {
+        "type": "door",
+        "style": "single_metal_window",
+        "x": 7,
+        "y": 25,
+        "w": 6.5,
+        "h": 15
+      },
+      {
+        "type": "window",
+        "style": "industrial_small",
+        "x": 18,
+        "y": 23,
+        "w": 14,
+        "h": 9
+      },
+      {
+        "type": "bay",
+        "style": "side",
+        "doorStyle": "roller",
+        "doorPercentOpen": 100,
+        "x": 40,
+        "y": 15,
+        "w": 40,
+        "h": 25
+      },
+      {
+        "type": "fixture",
+        "style": "vent_louvered",
+        "x": 90,
+        "y": 8,
+        "w": 10,
+        "h": 5
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_closed_shutter",
+        "x": 88,
+        "y": 20,
+        "w": 24,
+        "h": 20
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_concrete_plinth",
+        "x": 0.6,
+        "y": 36,
+        "w": 5.8,
+        "h": 4
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_concrete_plinth",
+        "x": 14.1,
+        "y": 36,
+        "w": 24.7,
+        "h": 4
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_concrete_plinth",
+        "x": 81.3,
+        "y": 36,
+        "w": 5.4,
+        "h": 4
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_concrete_plinth",
+        "x": 113.3,
+        "y": 36,
+        "w": 6.1,
+        "h": 4
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_shutter_guide",
+        "x": 39.1,
+        "y": 15,
+        "w": 0.9,
+        "h": 25
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_shutter_guide",
+        "x": 80,
+        "y": 15,
+        "w": 0.9,
+        "h": 25
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_shutter_guide",
+        "x": 87.1,
+        "y": 20,
+        "w": 0.9,
+        "h": 20
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_shutter_guide",
+        "x": 112,
+        "y": 20,
+        "w": 0.9,
+        "h": 20
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_shutter_lintel",
+        "x": 39.1,
+        "y": 12.3,
+        "w": 41.8,
+        "h": 2.7
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_shutter_lintel",
+        "x": 87.1,
+        "y": 17.3,
+        "w": 25.8,
+        "h": 2.7
+      },
+      {
+        "type": "printed_item",
+        "style": "jr_freight_maintenance_sign",
+        "x": 7,
+        "y": 8,
+        "w": 27,
+        "h": 7
+      },
+      {
+        "type": "printed_item",
+        "style": "safety_first_vertical",
+        "x": 33.2,
+        "y": 24,
+        "w": 4.3,
+        "h": 8.6
+      }
+    ],
+    "back": [
+      {
+        "type": "window",
+        "style": "industrial_slider_3",
+        "x": 89,
+        "y": 13,
+        "w": 22,
+        "h": 8
+      },
+      {
+        "type": "fixture",
+        "style": "vent_louvered",
+        "x": 17,
+        "y": 10,
+        "w": 9,
+        "h": 5
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_concrete_plinth",
+        "x": 0.6,
+        "y": 36,
+        "w": 118.8,
+        "h": 4
+      }
+    ],
+    "east": [
+      {
+        "type": "window",
+        "style": "industrial_small",
+        "x": 10,
+        "y": 12,
+        "w": 13,
+        "h": 8
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_concrete_plinth",
+        "x": 0.5,
+        "y": 36,
+        "w": 32,
+        "h": 4
+      }
+    ],
+    "west": [
+      {
+        "type": "window",
+        "style": "industrial_small",
+        "x": 8,
+        "y": 19,
+        "w": 14,
+        "h": 9
+      },
+      {
+        "type": "fixture",
+        "style": "industrial_concrete_plinth",
+        "x": 0.5,
+        "y": 36,
+        "w": 32,
+        "h": 4
+      }
+    ]
+  },
+  "partLevels": {},
+  "partMaterials": {},
+  "internalWalls": {
+    "0": [
+      {
+        "x1": 33,
+        "y1": 0,
+        "x2": 33,
+        "y2": 33
+      },
+      {
+        "x1": 83,
+        "y1": 0,
+        "x2": 83,
+        "y2": 33
+      }
+    ]
+  },
+  "rooftopItems": [],
+  "floorHoles": [
+    {
+      "shape": "circle",
+      "x": 20,
+      "y": 23,
+      "d": 4
+    },
+    {
+      "shape": "circle",
+      "x": 64,
+      "y": 23,
+      "d": 4
+    }
+  ],
+  "embeddedRails": [],
+  "roofHoles": [],
+  "skylights": [],
+  "awnings": [],
+  "billboards": [],
+  "rooftopShield": {
+    "enabled": false,
+    "style": "braced",
+    "height": 8,
+    "offset": 3,
+    "braceThickness": 0.7,
+    "bounds": null,
+    "edges": {
+      "front": true,
+      "back": true,
+      "east": true,
+      "west": true
+    }
+  },
+  "trusses": {
+    "enabled": false,
+    "spacing": 30,
+    "axis": null,
+    "chordW": 2,
+    "xBraceEnabled": false,
+    "xBraceW": 1,
+    "xBraceWalls": [],
+    "supports": false,
+    "supportColumnType": "i",
+    "supportDepth": 4,
+    "supportFlangeW": 4
+  },
+  "wings": [],
+  "layoutCuts": [],
+  "materials": [
+    {
+      "id": "core",
+      "name": "1.5mm Chipboard",
+      "thickness": 1.5,
+      "colour": "#c8b89a",
+      "maxWidthMm": 292.1,
+      "maxHeightMm": 292.1,
+      "sizeUnit": "mm"
+    },
+    {
+      "id": "cladding",
+      "name": "0.28mm Paper",
+      "thickness": 0.28,
+      "colour": "#b7c0c3",
+      "maxWidthMm": 292.1,
+      "maxHeightMm": 292.1,
+      "sizeUnit": "mm"
+    },
+    {
+      "id": "window",
+      "name": "0.5mm Clear PETG - hand cut",
+      "thickness": 0.5,
+      "colour": "#b8ddf0",
+      "maxWidthMm": 292.1,
+      "maxHeightMm": 292.1,
+      "sizeUnit": "mm"
+    },
+    {
+      "id": "backing",
+      "name": "0.28mm Black Card",
+      "thickness": 0.28,
+      "colour": "#444444",
+      "maxWidthMm": 292.1,
+      "maxHeightMm": 292.1,
+      "sizeUnit": "mm"
+    },
+    {
+      "id": "plaster",
+      "name": "0.28mm Interior Paper",
+      "thickness": 0.28,
+      "colour": "#dedbd2",
+      "maxWidthMm": 292.1,
+      "maxHeightMm": 292.1,
+      "sizeUnit": "mm"
+    },
+    {
+      "id": "printed",
+      "name": "Printed Paper",
+      "thickness": 0.2,
+      "colour": "#f1df72",
+      "maxWidthMm": 292.1,
+      "maxHeightMm": 292.1,
+      "sizeUnit": "mm"
+    }
+  ],
+  "claddingMaterials": {
+    "concrete_panel_small": "plaster"
+  },
+  "storageVersion": 2,
+  "industrialDetails": {
+    "enabled": true,
+    "gutters": true,
+    "maxDepthMm": 44.45,
+    "counts": {
+      "workbench": 1,
+      "tool_cabinet": 1,
+      "parts_rack": 2,
+      "locker": 1,
+      "bollard": 2,
+      "condenser": 1,
+      "electrical_box": 1
+    }
+  }
+}

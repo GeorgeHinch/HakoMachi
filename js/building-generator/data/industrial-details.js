@@ -62,6 +62,7 @@ const safetySign=(w,h)=>'<rect width="'+w+'" height="'+h+'" fill="#faf9f2" strok
   '<path d="M '+(w*.44)+' '+(h*.08)+' h '+(w*.12)+' v '+(h*.08)+' h '+(w*.16)+' v '+(h*.06)+' h -'+(w*.16)+' v '+(h*.08)+' h -'+(w*.12)+' v -'+(h*.08)+' h -'+(w*.16)+' v -'+(h*.06)+' h '+(w*.16)+' Z" fill="#178649"/>'+
   ['安','全','第','一'].map((c,i)=>'<text x="'+(w/2)+'" y="'+(h*(.40+i*.16))+'" text-anchor="middle" font-family="Yu Gothic,Meiryo,sans-serif" font-size="'+(h*.145)+'" font-weight="bold" fill="#244e38">'+c+'</text>').join('');
 export function industrialSignSheet(cfg) {
+  cfg=industrialRearCropBuildConfig(cfg)||cfg;
   const signs=[];
   for(const face of ['front','back','east','west'])for(const op of cfg.wallFeatures?.[face]||[]){
     if(op.type!=='printed_item')continue;
@@ -96,9 +97,89 @@ export function normalizeIndustrialDetails(raw) {
   return {enabled:r.enabled===true,gutters:r.gutters===true,counts,
     maxDepthMm:lim>0?Math.min(500,lim):0};
 }
+/* Layout coordinates are x across the frontage and y from front to back.
+ * This exact mode covers a single, full-width straight rear cut through the
+ * front slope of an EW gable. Other cuts retain the legacy layout cropper.
+ * Use a transient build config so the editable .hako retains the conceptual
+ * dimensions, roof and cut. Never mutate the saved wall feature arrays.
+ */
+export function industrialRearCrop(cfg) {
+  const cuts=(cfg?.layoutCuts||[]).filter(c=>c&&c.enabled!==false);
+  if(!cuts.length||cuts.length!==1||cfg.roofStyle!=='gabled'||(cfg.roofRidgeDirection||'ew')!=='ew')return null;
+  const c=cuts[0],W=num(cfg.width),D=num(cfg.depth),t=num(cfg.coreThickness,1.5);
+  const x1=Number(c.x1),x2=Number(c.x2),y1=Number(c.y1),y2=Number(c.y2);
+  if(![x1,x2,y1,y2].every(Number.isFinite)||c.type!=='line'||c.solidBack!==true||
+     Math.abs(y1-y2)>1e-6||Math.min(x1,x2)>1e-6||Math.max(x1,x2)<W-1e-6||
+     ((x2>x1)!==(c.keepSide==='right')))return null;
+  const depth=(y1+y2)/2,fullPitch=Number(cfg.roofPitch)||10;
+  if(!(W>0&&depth>=2*t+10&&depth<D/2-1e-6&&fullPitch>0))return null;
+  // Avoid silently dropping geometry this specialized generator does not
+  // yet model. Existing general cropping behavior remains available.
+  if((cfg.wings||[]).length||cfg.frontCornerChamfer?.enabled||cfg.groundFloorOffsetEnabled||
+     cfg.rooftopMechRoom||(cfg.rooftopItems||[]).length||
+     Object.values(cfg.rooftopEquipment||{}).some(v=>num(v)>0)||cfg.rooftopShield?.enabled||
+     (cfg.billboards||[]).length||(cfg.awnings||[]).length||(cfg.wallExposureZones||[]).length||
+     (cfg.roofHoles||[]).length||(cfg.skylights||[]).length||(cfg.embeddedRails||[]).length||
+     cfg.trusses?.enabled||cfg.floorOutlineOpening||num(cfg.floorCount,1)!==1||
+     cfg.trimTop||cfg.trimBottom||cfg.trimBelt||cfg.soffitCladding||
+     (cfg.wallFeatures?.front||[]).some(o=>o.type==='bay'&&o.style==='through')||
+     ['front','east','west'].some(f=>(cfg.wallFeatures?.[f]||[]).some(o=>['awning','balcony','cladding_override','bay'].includes(o.type)&&!(f==='front'&&o.type==='bay'))))return null;
+  return {depth,conceptualDepth:D,fullPitch,rise:fullPitch*depth/(D/2),
+    sideSpan:depth-2*t,frontOverhang:Math.max(0,num(cfg.roofOverhangFB)),cutId:c.id||null};
+}
+
+export function industrialRearCropBuildConfig(cfg) {
+  const crop=industrialRearCrop(cfg);
+  if(!crop)return null;
+  const t=num(cfg.coreThickness,1.5),cT=num(cfg.claddingThickness,.28);
+  const result={...cfg,depth:crop.depth,roofStyle:'slanted',roofSlopeDirection:'back',roofPitch:crop.rise,
+    layoutCuts:[],wallFeatures:{...cfg.wallFeatures,back:[]},backDoorCount:0,
+    _industrialRearCrop:crop};
+  // Side editor X is measured from the front. Existing features in the retained
+  // interval retain their coordinates; do not stretch real window/door inserts.
+  for(const face of ['east','west']){
+    const features=cfg.wallFeatures?.[face];
+    if(!Array.isArray(features))continue;
+    result.wallFeatures[face]=features.flatMap(o=>{
+      const x=Number(o.x),w=Number(o.w);
+      if(!Number.isFinite(x)||!Number.isFinite(w)||w<=0)return [];
+      const lo=Math.max(0,x),hi=Math.min(crop.sideSpan,x+w);
+      if(hi<=lo)return [];
+      if(lo!==x||hi<x+w-1e-6){
+        if(o.type==='fixture'&&o.style==='industrial_concrete_plinth'&&hi-lo>=1)
+          return [{...o,x:lo,w:hi-lo}];
+        return []; // no partial windows, signs, or other accessory inserts
+      }
+      return [{...o}];
+    });
+  }
+  // Recompute partition tab positions against retained interior dimensions.
+  result.internalWalls=Object.fromEntries(Object.entries(cfg.internalWalls||{}).map(([level,walls])=>[level,(walls||[]).flatMap(w=>{
+    const y1=Number(w.y1),y2=Number(w.y2),x1=Number(w.x1),x2=Number(w.x2);
+    if(![x1,x2,y1,y2].every(Number.isFinite))return [];
+    const a=Math.max(0,Math.min(crop.sideSpan,y1)),b=Math.max(0,Math.min(crop.sideSpan,y2));
+    if(y1>crop.sideSpan&&y2>crop.sideSpan)return [];
+    // The floor editor produces axis-aligned partitions.
+    if(Math.abs(x1-x2)>1e-6&&Math.abs(y1-y2)>1e-6)return [];
+    if(Math.hypot(x2-x1,b-a)<2*t)return [];
+    return [{...w,y1:a,y2:b}];
+  })]));
+  // Floor holes use interior coordinates; keep only holes with their complete
+  // bounds inside the retained section. Unknown shapes are not silently copied.
+  const keepHole=h=>{
+    const y=Number(h.y),radius=Math.max(0,Number(h.d||h.diameter||0)/2),height=Math.max(0,Number(h.h||h.height||0));
+    return Number.isFinite(y)&&y-radius>=0&&y+Math.max(radius,height)<=crop.sideSpan+1e-6;
+  };
+  if(Array.isArray(cfg.floorHoles))result.floorHoles=cfg.floorHoles.filter(keepHole);
+  else if(cfg.floorHoles&&typeof cfg.floorHoles==='object')result.floorHoles=Object.fromEntries(Object.entries(cfg.floorHoles).map(([k,v])=>[k,Array.isArray(v)?v.filter(keepHole):v]));
+  return result;
+}
+
 export function industrialDrainage(cfg) {
   const opt=normalizeIndustrialDetails(cfg?.industrialDetails);
   if(!opt.enabled||!opt.gutters||cfg.roofStyle!=='gabled'||(cfg.wings||[]).length) return null;
+  const crop=industrialRearCrop(cfg);
+  if((cfg.layoutCuts||[]).some(c=>c&&c.enabled!==false)&&!crop)return null;
   const ridge=cfg.roofRidgeDirection==='ns'?'ns':'ew';
   const long=ridge==='ew'?num(cfg.width):num(cfg.depth);
   const over=Math.max(0,num(ridge==='ew'?cfg.roofOverhangEW:cfg.roofOverhangFB));
@@ -107,7 +188,7 @@ export function industrialDrainage(cfg) {
   const segments=Math.ceil(span/40), length=span/segments;
   const wallHeight=num(cfg.height);
   if(wallHeight<10||wallHeight>500) return null;
-  return {ridge,span,segments,length,wallHeight,channelWidth:1.5,channelHeight:1.15,wall:.3,
+  return {ridge,span,segments,length,wallHeight,eaves:crop?['front']:ridge==='ew'?['front','back']:['east','west'],channelWidth:1.5,channelHeight:1.15,wall:.3,
     offset:Math.max(0,num(ridge==='ew'?cfg.roofOverhangFB:cfg.roofOverhangEW)),downpipeLength:wallHeight-1};
 }
 /* Conservative envelope for simple rectangular gabled workshop only. It is
@@ -117,16 +198,17 @@ export function industrialDrainage(cfg) {
 export function industrialDepthEnvelope(cfg) {
   const o=normalizeIndustrialDetails(cfg?.industrialDetails);
   if(!o.enabled||!o.maxDepthMm) return null;
-  if(cfg.roofStyle!=='gabled'||(cfg.wings||[]).length||cfg.groundFloorOffsetEnabled||cfg.rooftopMechRoom||
+  const crop=industrialRearCrop(cfg);
+  if(cfg.roofStyle!=='gabled'||(cfg.wings||[]).length||cfg.groundFloorOffsetEnabled||cfg.frontCornerChamfer?.enabled||cfg.rooftopMechRoom||
      (cfg.rooftopItems||[]).length||Object.values(cfg.rooftopEquipment||{}).some(v=>num(v)>0)||
      cfg.rooftopShield?.enabled||(cfg.billboards||[]).length||(cfg.awnings||[]).length||
-     (cfg.wallExposureZones||[]).length||(cfg.layoutCuts||[]).length) return {unsupported:true,limit:o.maxDepthMm};
+     (cfg.wallExposureZones||[]).length||((cfg.layoutCuts||[]).some(c=>c&&c.enabled!==false)&&!crop)) return {unsupported:true,limit:o.maxDepthMm};
   const d=num(cfg.depth),t=Math.max(0,num(cfg.claddingThickness,.28)),oh=Math.max(0,num(cfg.roofOverhangFB));
   const slope=Math.atan2(Math.max(0,num(cfg.roofPitch)),Math.max(.01,(cfg.roofRidgeDirection==='ns'?num(cfg.width):d)/2));
   const roof=oh+2*t+Math.abs(Math.sin(slope))*(num(cfg.coreThickness,1.5)+t);
   const gutter=industrialDrainage(cfg);
-  const perFace={front:roof,back:roof};
-  for(const face of ['front','back']) {
+  const perFace={front:roof,back:crop?2*t+Math.abs(Math.sin(slope))*(num(cfg.coreThickness,1.5)+t):roof};
+  for(const face of crop?['front']:['front','back']) {
     for(const f of cfg.wallFeatures?.[face]||[]) {
       if(f.type==='fixture') {
         const style=INDUSTRIAL_FIXTURE_STYLES[f.style]||globalThis.FIXTURE_STYLES?.[f.style];
@@ -137,13 +219,14 @@ export function industrialDepthEnvelope(cfg) {
       else if(f.type==='printed_item') perFace[face]=Math.max(perFace[face],t+.2);
       else if(f.type==='bay'||f.type==='door'||f.type==='window') perFace[face]=Math.max(perFace[face],3*t);
     }
-    if(gutter?.ridge==='ew') perFace[face]=Math.max(perFace[face],roof+gutter.channelWidth+.13);
+    if(gutter?.eaves.includes(face)) perFace[face]=Math.max(perFace[face],roof+gutter.channelWidth+.13);
   }
   if(cfg.trimOverhang&&(cfg.trimTop||cfg.trimBottom||cfg.trimBelt)) {
     for(const f of ['front','back'])perFace[f]=Math.max(perFace[f],t+num(cfg.trimOverhang)+t);
   }
-  const estimated=d+perFace.front+perFace.back;
-  return {estimated,limit:o.maxDepthMm,front:perFace.front,back:perFace.back,ok:estimated<=o.maxDepthMm+1e-6};
+  const retainedDepth=crop?crop.depth:d;
+  const estimated=retainedDepth+perFace.front+perFace.back;
+  return {estimated,retainedDepth,conceptualDepth:d,front:perFace.front,back:perFace.back,limit:o.maxDepthMm,ok:estimated<=o.maxDepthMm+1e-6};
 }
 
 /* Generate boundary triangles of a union of orthogonal solids. Every touching
@@ -255,13 +338,14 @@ export function industrialPrintParts(cfg) {
   }
   const g=industrialDrainage(cfg);
   if(g){
-    if(g.segments===1)out.push({name:'gutter_both_capped',count:2,boxes:gutterBoxes(g.length,true,true)});
+    const eaves=g.eaves.length;
+    if(g.segments===1)out.push({name:'gutter_both_capped',count:eaves,boxes:gutterBoxes(g.length,true,true)});
     else{
-      out.push({name:'gutter_left_cap',count:2,boxes:gutterBoxes(g.length,true,false)},
-        {name:'gutter_right_cap',count:2,boxes:gutterBoxes(g.length,false,true)});
-      if(g.segments>2)out.push({name:'gutter_middle',count:2*(g.segments-2),boxes:gutterBoxes(g.length,false,false)});
+      out.push({name:'gutter_left_cap',count:eaves,boxes:gutterBoxes(g.length,true,false)},
+        {name:'gutter_right_cap',count:eaves,boxes:gutterBoxes(g.length,false,true)});
+      if(g.segments>2)out.push({name:'gutter_middle',count:eaves*(g.segments-2),boxes:gutterBoxes(g.length,false,false)});
     }
-    out.push({name:'downpipe_elbow',count:4,boxes:downpipeBoxes(g.downpipeLength,g.offset)});
+    out.push({name:'downpipe_elbow',count:eaves*2,boxes:downpipeBoxes(g.downpipeLength,g.offset)});
   }
   return out;
 }
@@ -270,7 +354,8 @@ export function addIndustrialDetailsToZip(zip,cfg) {
   if(!o.enabled)return;
   const parts=industrialPrintParts(cfg),g=industrialDrainage(cfg),limit=industrialDepthEnvelope(cfg);
   if(limit&&!limit.unsupported&&!limit.ok)throw new Error('Industrial detail depth '+limit.estimated.toFixed(2)+' mm exceeds '+limit.limit+' mm.');
-  if(limit?.unsupported)throw new Error('Depth constraint is only supported for simple rectangular gabled buildings with known wall fixtures.');
+  if(limit?.unsupported)throw new Error('Depth constraint requires a supported rectangular gabled building or straight solid-backed rear crop before its ridge.');
+  if(o.gutters&&(cfg.layoutCuts||[]).some(c=>c&&c.enabled!==false)&&!g)throw new Error('Drainage is not supported for this layout cut.');
   for(const p of parts)zip.file('industrial_resin/'+p.name+'_print_'+p.count+'.stl',binaryStl(p.boxes));
   const signSheet=industrialSignSheet(cfg); if(signSheet)zip.file('industrial_printed/JR_and_safety_signs.svg',signSheet);
   const lines=['Industrial detail kit — dimensions in mm, 1:150','Print quantities are in filenames; each STL contains ONE part.',
@@ -282,7 +367,8 @@ export function addIndustrialDetailsToZip(zip,cfg) {
     'Use the flat backs of downpipes against the wall; fit upper elbow to the eaves, trim lower outlet as required.',
     'Print the signage SVG at 100%, never laser it. Fit the AC condenser and distribution cabinet on a side wall, not front or rear. Keep bollard base behind the gutter projection.',
     'Avoid heavy supports on visible thin ribs; gutters should be printed angled to drain resin.'];
-  if(g)lines.push('Gutters: '+g.segments+' sections per eave at '+g.length.toFixed(2)+' mm each; butt-join, cap at each end. Four downpipes, one at each eave end. Roof ridge '+g.ridge+'.');
+  if(g)lines.push('Gutters: '+g.segments+' sections per retained eave ('+g.eaves.join(', ')+') at '+g.length.toFixed(2)+' mm each; butt-join, cap at each end. '+(2*g.eaves.length)+' downpipes, one at each retained eave end. Roof ridge '+g.ridge+'.');
+  const crop=industrialRearCrop(cfg);if(crop)lines.push('Rear crop: conceptual depth '+crop.conceptualDepth+' mm, retained core depth '+crop.depth+' mm. Back is a plain structural closure; do not install gutters, downpipes, rear trim or rear facade details on it.');
   if(limit&&!limit.unsupported)lines.push('Estimated installed envelope: '+limit.estimated.toFixed(2)+' mm, limit '+limit.limit+' mm. Loose accessories and actual assembly fit still require checking.');
   for(const p of parts)lines.push(p.name+' × '+p.count);
   zip.file('industrial_resin/README.txt',lines.join('\n')+'\n');

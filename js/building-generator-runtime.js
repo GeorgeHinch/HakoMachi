@@ -1809,6 +1809,7 @@ function serializableCurrentConfig(cfg) {
   upgradeConfigToCurrentStorage(copy);
   stripLegacyWallBuckets(copy);
   for (const wing of (copy.wings || [])) stripLegacyWallBuckets(wing);
+  delete copy._industrialRearCrop; // transient generated geometry, never save it
   copy.storageVersion = Math.max(Number(copy.storageVersion) || 0, 2);
   return copy;
 }
@@ -27464,7 +27465,9 @@ function regenerate() {
   let warning = '';
   try {
     result = generateBuilding(CONFIG);
-    lastPlan = result.plan;
+    // Editors continue to use the original conceptual wall coordinates and
+    // their existing layout-cut mask. Parts/assembly use the retained plan.
+    lastPlan = result.rearCrop ? buildEdgePlans(CONFIG) : result.plan;
     lastResult = result;
     renderMaterialsForm();   // keep cladding-style → material list current
   } catch (e) {
@@ -27525,6 +27528,7 @@ function regenerate() {
   const rearCrop = industrialRearCrop(CONFIG);
   const industrialStatus = document.getElementById('industrialDepthStatus');
   if (industrialStatus) industrialStatus.textContent = industrialLimit?.unsupported ? 'Depth check unavailable for this shape.' : industrialLimit ? `Estimated installed depth: ${industrialLimit.estimated.toFixed(2)} / ${industrialLimit.limit.toFixed(2)} mm${rearCrop ? ` · retained ${rearCrop.depth} of ${rearCrop.conceptualDepth} mm` : ''}` : '';
+  if (CONFIG.industrialDetails?.enabled && CONFIG.industrialDetails.gutters && layoutCutsActive(CONFIG) && !industrialDrainage(CONFIG)) warnings += '<div class="warn">Drainage is unavailable for this layout cut.</div>';
   if (industrialLimit?.unsupported) warnings += '<div class="warn">Industrial depth check supports simple rectangular gabled buildings and full-width straight solid-backed rear cuts before the ridge.</div>';
   else if (industrialLimit && !industrialLimit.ok) warnings += `<div class="warn">Industrial detail depth ${industrialLimit.estimated.toFixed(2)} mm exceeds ${industrialLimit.limit} mm.</div>`;
   document.getElementById('warnings').innerHTML = warnings;
@@ -30713,6 +30717,7 @@ function applyLoadedConfig(data) {
     ...base,                         // defaults for the building type
     ...data,                         // user-provided values override
     industrialDetails: normalizeIndustrialDetails(data.industrialDetails),
+    _industrialRearCrop: undefined,
     buildingType: typeKey,
     claddingStyle:  validEnum('claddingStyle',  CLADDING_STYLES,  base.claddingStyle),
     windowStyle:    validEnum('windowStyle',    WINDOW_STYLES,    base.windowStyle),
@@ -34426,7 +34431,7 @@ function weRenderSidebar() {
   sidebar.appendChild(cutHdr);
   const cutNote = document.createElement('div');
   cutNote.style.cssText = 'font-size:10px;color:var(--muted);line-height:1.35;margin-bottom:5px;';
-  cutNote.textContent = 'Non-destructive export crop. Click a dashed cut line to toggle which side is kept; drag red handles to move it.';
+  cutNote.textContent = 'Non-destructive export crop. Click a dashed cut line to toggle which side is kept; drag red handles to move it. A straight full-width solid-backed rear cut before an east-west gable ridge regenerates the retained shell.';
   sidebar.appendChild(cutNote);
   const cutBtns = document.createElement('div');
   cutBtns.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;';
